@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Finish setup · {% endblock %}
+{% block content %}
+<section class="card login">
+  <p class="eyebrow">Deployment</p>
+  <h1>Finish setup</h1>
+  <p class="muted">This deployment needs {{ 'one more setting' if missing|length == 1 else 'two more settings' }} before it can be used.
+    Add {{ 'it' if missing|length == 1 else 'them' }} under <b>Project → Settings → Environment Variables</b>, then redeploy.</p>
+  <ul>
+    {% for name, why in missing %}<li><code>{{ name }}</code><br><span class="small muted">{{ why }}</span></li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

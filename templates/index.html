@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">New issue</p>
+    <h1>Issue certificates</h1>
+    <p class="lead">Describe the event, add the recipients, review, then send. Every recipient receives their own certificate by email.</p>
+  </div>
+</div>
+
+{% if error %}<div class="alert bad" role="alert">{{ error }}</div>{% endif %}
+{% if not mail.configured %}
+<div class="alert warn"><strong>No sender account yet.</strong> You can prepare and preview certificates now.
+  To send them, add the Gmail address and App Password under <a href="{{ url_for('settings_page') }}#sender">Settings</a>.</div>
+{% endif %}
+
+<div class="layout">
+  <form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data" class="wizard" id="start-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <section class="card step">
+      <div class="step-head"><span class="step-no">01</span><h2>The event</h2></div>
+      <div class="fields two-col">
+        <div>
+          <label for="competition">Event or competition</label>
+          <input id="competition" name="competition" type="text" required placeholder="Debate Competition" autocomplete="off">
+        </div>
+        <div>
+          <label for="date">Held on</label>
+          <input id="date" name="date" type="date" required value="{{ today }}">
+        </div>
+      </div>
+      <fieldset class="types">
+        <legend>Certificate</legend>
+        <label class="type-card">
+          <input type="radio" name="level" value="participation" checked>
+          <span class="type-body"><b>Participation</b><small>Everyone who took part</small></span>
+        </label>
+        <label class="type-card">
+          <input type="radio" name="level" value="achievement">
+          <span class="type-body"><b>Achievement</b><small>Winners and ranked positions</small></span>
+        </label>
+        <label class="type-card">
+          <input type="radio" name="level" value="appreciation">
+          <span class="type-body"><b>Appreciation</b><small>Organisers, volunteers, judges</small></span>
+        </label>
+      </fieldset>
+    </section>
+
+    <section class="card step">
+      <div class="step-head"><span class="step-no">02</span><h2>The recipients</h2></div>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" class="tab" aria-selected="true" data-tab="type">Enter names</button>
+        <button type="button" role="tab" class="tab" aria-selected="false" data-tab="file">Upload a sheet</button>
+      </div>
+
+      <div class="tab-panel" data-panel="type">
+        <label for="pasted" class="sr">Recipients, one per line</label>
+        <textarea name="pasted" id="pasted" rows="7" class="mono" placeholder="Riya Sharma, riya@gmail.com&#10;Aman Verma, aman@gmail.com"></textarea>
+        <p class="hint" id="paste-count">One recipient per line: <b>Name, Email</b>. For a ranked position add it at the end: <code>Aman Verma, aman@gmail.com, 1</code></p>
+      </div>
+
+      <div class="tab-panel" data-panel="file" hidden>
+        <label class="dropzone" tabindex="0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          <strong>Drop an Excel or CSV file, or choose one</strong>
+          <span class="muted small">Columns <b>Name</b> and <b>Email</b> are required · up to {{ max_upload }} MB</span>
+          <span class="chosen small"></span>
+          <input type="file" name="sheet" id="sheet" accept=".xlsx,.xls,.csv">
+        </label>
+        <p class="hint">Optional columns: Rank, Level, Reason, Competition, Date. Values in the sheet take precedence over step 01.
+          <a href="{{ url_for('sample_sheet') }}">Download an example</a></p>
+      </div>
+    </section>
+
+    <div class="go-row">
+      <button class="btn primary xl" type="submit">Review certificates</button>
+      <span class="muted small">Nothing is sent at this stage.</span>
+    </div>
+  </form>
+
+  <aside class="side stack">
+    <section class="card">
+      <div class="card-title"><p class="label-caps">Design in use</p><a href="{{ url_for('designs') }}">Manage</a></div>
+      <div class="preview-frame">
+        {% for lv in LEVELS %}
+        <img src="{{ url_for('design_preview', level=lv) }}" alt="{{ LEVEL_LABEL[lv] }} certificate design" data-level="{{ lv }}"
+             data-name="{{ designs[lv].name if designs[lv] else 'Standard design' }}" loading="{{ 'eager' if loop.first else 'lazy' }}" decoding="async" {% if not loop.first %}hidden{% endif %}>
+        {% endfor %}
+      </div>
+      <p class="preview-cap"><span id="preview-name">{{ designs['participation'].name if designs['participation'] else 'Standard design' }}</span> · shown with sample details</p>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><p class="label-caps">Sender</p><a href="{{ url_for('settings_page') }}#sender">Change</a></div>
+      {% if mail.configured %}
+        <div class="kv"><span>From</span><b>{{ mail.address }}</b></div>
+        <div class="kv"><span>Sent in 24 h</span><b>{{ sent_today }} of {{ daily_limit }}</b></div>
+        <div class="progress mt-s" aria-hidden="true"><div data-w="{{ (sent_today / daily_limit * 100)|round(1) }}"></div></div>
+      {% else %}
+        <p class="small muted">No account connected.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-title"><p class="label-caps">Recent</p>{% if recent %}<a href="{{ url_for('history') }}">Register</a>{% endif %}</div>
+      {% if recent %}
+      <ul class="list">
+        {% for j in recent %}
+        <li>
+          <div><a href="{{ url_for('job_page', job_id=j.id) }}">{{ j.event or j.filename }}</a>
+            <div class="small muted">{{ j.created[:10] }} · {{ j.delivered or 0 }} of {{ j.total }} sent</div></div>
+          <span class="badge {{ j.state }}">{{ {'preview':'Draft','queued':'Starting','running':'Sending','done':'Complete','stopped':'Paused','error':'Problem'}[j.state] }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="small muted">Lists you prepare appear here.</p>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('index.js') }}" defer></script>{% endblock %}

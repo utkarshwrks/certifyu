@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}History · {% endblock %}
+{% block main_class %}container wide{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">Register</p><h1>Issued certificates</h1><p class="lead">{{ total }} entries. This record ensures nobody receives the same certificate twice.</p></div>
+  <div class="row">
+    <button class="btn" data-api="{{ url_for('bounces') }}" data-reload>Check undelivered</button>
+    <a class="btn" href="{{ url_for('history_csv') }}">Export CSV</a>
+  </div>
+</div>
+<form class="row" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search name, email, competition or status…" aria-label="Search history" class="search">
+  <button class="btn" type="submit">Search</button>
+  {% if q %}<a class="btn ghost" href="{{ url_for('history') }}">Clear</a>{% endif %}
+</form>
+<div class="table-wrap mt-s">
+  <table>
+    <thead><tr><th>When</th><th>Status</th><th>Level</th><th>Name</th><th>Email</th><th>Competition</th><th>Details</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td class="small">{{ r.ts }}</td><td><span class="badge {{ r.status }}">{{ r.status }}</span></td>
+        <td>{% if r.level in LEVEL_LABEL %}<span class="lv {{ r.level }}">{{ LEVEL_LABEL[r.level] }}</span>{% endif %}</td>
+        <td>{{ r.name }}</td><td><span class="email">{{ r.email }}</span></td><td>{{ r.competition }}</td>
+        <td class="note">{{ r.error or '' }}</td></tr>
+    {% else %}
+      <tr><td colspan="7" class="empty">No emails sent yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if pages > 1 %}
+<div class="row mt-s">
+  {% if page > 1 %}<a class="btn sm" href="{{ url_for('history', q=q, page=page-1) }}">← Newer</a>{% endif %}
+  <span class="small muted">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a class="btn sm" href="{{ url_for('history', q=q, page=page+1) }}">Older →</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

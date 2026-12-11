@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Settings · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">Settings</p><h1>Sender, emails &amp; wording</h1>
+    <p class="lead">The account certificates are sent from, the message recipients read, and the wording printed on the standard designs.</p></div>
+</div>
+{% if saved %}<div class="alert ok" role="status">Settings saved.</div>{% endif %}
+
+<section class="card" id="sender">
+  <div class="card-title"><h2>Sender account</h2>
+    {% if mail.configured %}<span class="badge sent">Connected</span>{% else %}<span class="badge skip">Not connected</span>{% endif %}</div>
+
+  {% if mail_note == 'ok' %}<div class="alert ok" role="status">Signed in to Gmail. Certificates will be sent from <b>{{ mail.address }}</b>.</div>
+  {% elif mail_note == 'failed' %}<div class="alert bad" role="alert"><b>Gmail did not accept these details.</b> {{ mail_why }}</div>
+  {% elif mail_note == 'invalid' %}<div class="alert bad" role="alert">That email address does not look right.</div>
+  {% elif mail_note == 'nopass' %}<div class="alert warn" role="alert">Saved. Enter the App Password for this account to finish.</div>
+  {% elif mail_note == 'reset' %}<div class="alert info" role="status">Removed. The account from the server environment is used{{ '' if mail.configured else ' (none is set)' }}.</div>{% endif %}
+
+  <form method="post" action="{{ url_for('settings_mail') }}" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fields">
+      <div><label for="address">Gmail address</label>
+        <input id="address" name="address" type="email" required value="{{ mail.address }}" placeholder="club@gmail.com" autocomplete="off"></div>
+      <div><label for="password">App Password <span class="hint">({{ 'saved; leave blank to keep it' if mail.has_password else '16 letters' }})</span></label>
+        <input id="password" name="password" type="password" placeholder="{{ '••••••••••••••••' if mail.has_password else 'abcd efgh ijkl mnop' }}" autocomplete="new-password"></div>
+      <div><label for="reply_to">Replies go to <span class="hint">(optional)</span></label>
+        <input id="reply_to" name="reply_to" type="email" value="{{ mail.reply_to }}" placeholder="Same as sender" autocomplete="off"></div>
+    </div>
+    <p class="hint">An App Password is not your Gmail password. Create one at Google Account → Security → 2-Step Verification → App passwords.
+      It is stored on this server and never displayed again.
+      {% if mail.source == 'environment' and mail.configured %}Currently using the account from the server environment (<code>.env</code>).{% endif %}</p>
+    <div class="row mt-s">
+      <button class="btn primary" type="submit">Save and verify</button>
+      {% if mail.configured %}<button type="button" class="btn" data-api="{{ url_for('mail_test_login') }}">Test sign-in</button>{% endif %}
+      {% if mail.source == 'settings' %}<button class="btn ghost danger" type="submit" name="action" value="reset" formnovalidate>Remove saved account</button>{% endif %}
+    </div>
+  </form>
+</section>
+
+<form method="post" class="stack mt" id="settings-form" data-sample='{{ sample|tojson }}'>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <section class="card" id="emails">
+    <div class="card-title"><h2>Email message</h2></div>
+    <div class="field"><label for="sender_name">Sender name <span class="hint">(shown as “From”)</span></label>
+      <input id="sender_name" name="sender_name" type="text" value="{{ org.sender_name }}"></div>
+
+    <div class="tabs" role="tablist">
+      {% for lv in LEVELS %}<button type="button" role="tab" class="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" data-mail-tab="{{ lv }}">{{ LEVEL_LABEL[lv] }}</button>{% endfor %}
+    </div>
+    {% for lv in LEVELS %}
+    <div class="split" data-mail-panel="{{ lv }}" {% if not loop.first %}hidden{% endif %}>
+      <div>
+        <div class="field"><label for="subject_{{ lv }}">Subject</label><input id="subject_{{ lv }}" name="subject_{{ lv }}" type="text" value="{{ org['subject_' ~ lv] }}"></div>
+        <div class="field"><label for="body_{{ lv }}">Message</label><textarea id="body_{{ lv }}" name="body_{{ lv }}" rows="12">{{ org['body_' ~ lv] }}</textarea></div>
+        <p class="label-caps">Insert</p>
+        <div class="ph-list" data-for="body_{{ lv }}">{% for p in placeholders %}<button type="button" data-ph="{{ p }}">{{ '{' ~ p ~ '}' }}</button>{% endfor %}</div>
+      </div>
+      <div>
+        <p class="label-caps">As the recipient sees it</p>
+        <div class="mail-preview"><div class="subj" data-out="subject_{{ lv }}"></div><div class="body" data-out="body_{{ lv }}"></div></div>
+        <p class="hint">Shown with sample details. The certificate PDF is attached automatically.</p>
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="card">
+    <div class="card-title"><h2>Wording on the standard designs</h2></div>
+    <div class="fields">
+      <div><label for="club_line">Heading</label><input id="club_line" name="club_line" type="text" value="{{ org.club_line }}"></div>
+      <div><label for="college_line">Sub-heading</label><input id="college_line" name="college_line" type="text" value="{{ org.college_line }}"></div>
+      <div><label for="organiser">Organised by</label><input id="organiser" name="organiser" type="text" value="{{ org.organiser }}"></div>
+      <div><label for="institute_short">Institute short name</label><input id="institute_short" name="institute_short" type="text" value="{{ org.institute_short }}"></div>
+      <div><label for="training_head_name">Training Head</label><input id="training_head_name" name="training_head_name" type="text" value="{{ org.training_head_name }}"></div>
+      <div><label for="principal_name">Principal <span class="hint">(blank = not printed)</span></label><input id="principal_name" name="principal_name" type="text" value="{{ org.principal_name }}"></div>
+      <div><label for="serial_prefix">Certificate number prefix</label><input id="serial_prefix" name="serial_prefix" type="text" value="{{ org.serial_prefix }}" maxlength="10"></div>
+    </div>
+    <div class="fields mt-s">
+      <div><label for="participation_line">Participation line</label><input id="participation_line" name="participation_line" type="text" value="{{ org.participation_line }}"></div>
+      <div><label for="appreciation_line">Appreciation line <span class="hint">(when no reason is given)</span></label><input id="appreciation_line" name="appreciation_line" type="text" value="{{ org.appreciation_line }}"></div>
+    </div>
+  </section>
+  <div class="row end"><button class="btn primary lg" type="submit">Save changes</button></div>
+</form>
+
+<section class="card mt" id="signatures">
+  <div class="card-title"><h2>Signatures</h2></div>
+  {% if sign_note == 'bad' %}<div class="alert bad" role="alert">That file could not be read as an image.</div>
+  {% elif sign_note == 'none' %}<div class="alert warn" role="alert">Choose an image first.</div>{% endif %}
+  <p class="muted small">Printed above each name on the standard designs. A PNG with a transparent background works best. Without an image the line is left empty for signing by hand.</p>
+  <div class="split">
+    {% for who, label, has, uploaded in signers %}
+    <form method="post" action="{{ url_for('settings_signature', who=who) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <p class="label-caps">{{ label }}</p>
+      <div class="sign-box">{% if has %}<img src="{{ url_for('signature_image', who=who) }}" alt="{{ label }} signature">{% else %}<span class="muted small">No image</span>{% endif %}</div>
+      <div class="row mt-s">
+        <input type="file" name="image" accept="image/png,image/jpeg,image/webp" aria-label="{{ label }} signature image">
+        <button class="btn sm" type="submit">Upload</button>
+        {% if uploaded %}<button class="btn sm ghost danger" type="submit" name="action" value="remove">Remove</button>{% endif %}
+      </div>
+    </form>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('settings.js') }}" defer></script>{% endblock %}

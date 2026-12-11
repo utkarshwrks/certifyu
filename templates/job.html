@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}{{ job.filename }} · {% endblock %}
+{% block content %}
+{% set LABEL = {'ready':'Ready','sent':'Sent','done':'Sent earlier','skip':'Needs attention','failed':'Failed, will retry','uncertain':'Unconfirmed'} %}
+{% set comps = rows|map(attribute='competition')|select|unique|list %}
+{% set missing_event = rows|selectattr('status','equalto','skip')|rejectattr('competition')|list|length %}
+{% set missing_date = rows|selectattr('status','equalto','skip')|rejectattr('date')|list|length %}
+{% macro icon(kind) %}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {% if kind == 'check' %}<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.5"/>
+  {% elif kind == 'alert' %}<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.2"/>
+  {% elif kind == 'send' %}<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>
+  {% elif kind == 'stop' %}<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>
+  {% else %}<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3.5 7 8.5 6.5L20.5 7"/>{% endif %}
+</svg>
+{% endmacro %}
+
+<a class="backlink" href="{{ url_for('index') }}">← New issue</a>
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Review &amp; send</p>
+    <h1>{{ comps[0] if comps|length == 1 else job.filename }}</h1>
+    <p class="muted">{{ c.total }} {{ 'recipient' if c.total == 1 else 'recipients' }} · prepared {{ job.created[:16] }}
+      {% for lv in LEVELS %}{% if c.levels[lv] %} &nbsp;<span class="lv {{ lv }}">{{ c.levels[lv] }} {{ LEVEL_LABEL[lv] }}</span>{% endif %}{% endfor %}</p>
+  </div>
+  <button class="btn ghost danger sm" data-api="{{ url_for('job_delete', job_id=job.id) }}" data-confirm="Delete this list?" data-confirm-text="The register of issued certificates is kept, so nobody will be emailed twice." data-ok="Delete" data-danger>Delete list</button>
+</div>
+
+<div id="job" data-id="{{ job.id }}" data-state="{{ job.state }}" data-status-url="{{ url_for('job_status', job_id=job.id) }}"
+     data-send-url="{{ url_for('job_send', job_id=job.id) }}" data-stop-url="{{ url_for('job_stop', job_id=job.id) }}"
+     data-step-url="{{ url_for('job_step', job_id=job.id) }}" data-step="{{ 1 if serverless else 0 }}"
+     data-test-url="{{ url_for('job_test', job_id=job.id) }}" data-fill-url="{{ url_for('job_fill', job_id=job.id) }}"
+     data-mail="{{ 1 if mail.configured else 0 }}" data-mail-address="{{ mail.address }}"></div>
+
+<section class="action-card fix" id="panel-fix" hidden>
+  {{ icon('alert') }}
+  <div>
+    <h2><span id="fix-title">{{ c.skip }} need attention</span></h2>
+    {% if missing_event or missing_date %}
+    <p class="muted">Some details are missing. Add them once for everyone:</p>
+    <form class="fill-form" id="fill-form" data-no-busy>
+      {% if missing_event %}<div><label for="fill-comp">Event or competition</label><input id="fill-comp" type="text" required placeholder="Debate Competition"></div>{% endif %}
+      {% if missing_date %}<div><label for="fill-date">Held on</label><input id="fill-date" type="date" required value="{{ now_iso }}"></div>{% endif %}
+      <button class="btn primary" type="submit">Apply to all</button>
+    </form>
+    {% else %}
+    <p class="muted">Open <b>Correct</b> on the marked rows below. Rows left uncorrected are not sent.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="action-card ready" id="panel-ready" hidden>
+  {{ icon('mail') }}
+  <div>
+    <div class="row between">
+      <div>
+        <h2 id="ready-title">{{ c.ready + c.failed }} ready to send</h2>
+        <p class="muted">Sent from <b>{{ mail.address }}</b>, one email per recipient with the certificate attached.
+          <a href="{{ url_for('settings_page') }}#emails">Edit the message</a></p>
+      </div>
+      <button class="btn success xl" id="send-btn">Send</button>
+    </div>
+    <details class="test-box">
+      <summary>Send a test to myself first</summary>
+      <form class="row" id="test-form" data-no-busy>
+        <label for="test-to" class="sr">Your email</label>
+        <input id="test-to" type="email" placeholder="you@example.com" required autocomplete="email">
+        <button class="btn" type="submit" id="test-btn">Send test</button>
+        <span class="small muted">Only you receive it; it is not recorded.</span>
+      </form>
+    </details>
+  </div>
+</section>
+
+<section class="action-card warn" id="panel-nomail" hidden>
+  {{ icon('alert') }}
+  <div>
+    <h2>No sender account</h2>
+    <p class="muted">Add the Gmail address and App Password under <a href="{{ url_for('settings_page') }}#sender">Settings</a>. You can preview certificates in the meantime.</p>
+  </div>
+</section>
+
+<section class="action-card running" id="panel-running" hidden>
+  {{ icon('send') }}
+  <div>
+    <div class="row between">
+      <h2>Sending <span id="run-count" class="muted"></span></h2>
+      <button class="btn" id="stop-btn">Pause</button>
+    </div>
+    <div class="progress big"><div id="bar"></div></div>
+    <p class="status-line" id="status-line" aria-live="polite">{{ job.message }}</p>
+    <p class="small muted">{{ 'Keep this page open until sending completes.' if serverless else 'You may leave this page; sending continues in the background.' }}</p>
+  </div>
+</section>
+
+<section class="action-card done" id="panel-done" hidden>
+  {{ icon('check') }}
+  <div>
+    <h2 id="done-title">Complete</h2>
+    <p id="done-text" class="muted"></p>
+    <div class="row">
+      <a class="btn" id="zip-btn" href="{{ url_for('job_zip', job_id=job.id) }}" {% if serverless %}data-off{% endif %}>Download all PDFs</a>
+      <button class="btn" data-api="{{ url_for('bounces') }}" data-reload title="Reads the delivery-failure notices in the sender's inbox">Check for undelivered mail</button>
+    </div>
+  </div>
+</section>
+
+<section class="action-card bad" id="panel-error" hidden>
+  {{ icon('stop') }}
+  <div>
+    <h2>Sending stopped</h2>
+    <p id="error-text" class="muted"></p>
+    <button class="btn primary" id="retry-btn">Try again</button>
+  </div>
+</section>
+
+<div class="toolbar">
+  <div class="chips" role="group" aria-label="Show">
+    <button class="chip" aria-pressed="true" data-filter="all">All recipients</button>
+    <button class="chip" aria-pressed="false" data-filter="problem">Needs attention</button>
+    <button class="chip" aria-pressed="false" data-filter="sent">Sent</button>
+  </div>
+  {% if rows|length > 8 %}<input type="search" id="search" placeholder="Search" aria-label="Search recipients" class="search">{% endif %}
+</div>
+
+<div class="table-wrap">
+  <table id="rows">
+    <thead><tr><th>Recipient</th><th>Certificate</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr data-id="{{ r.id }}" data-status="{{ r.status }}" data-search="{{ (r.name ~ ' ' ~ r.email)|lower }}"
+          data-row='{{ {"name": r.name, "email": r.email, "level": r.level, "rank": r.rank or "", "competition": r.competition or "", "date": r.date or ""}|tojson }}'>
+        <td><b class="p-name">{{ r.name }}</b><div class="email p-email">{{ r.email or 'no email' }}</div></td>
+        <td><span class="lv {{ r.level }} p-level">{{ LEVEL_LABEL[r.level] }}</span> <span class="small muted p-rank">{{ r.rank_text }}</span>
+          <div class="small muted p-event">{{ r.competition or '—' }}{% if r.date %} · {{ r.date }}{% endif %}</div></td>
+        <td><span class="badge {{ r.status }}">{{ LABEL[r.status] }}</span><div class="note">{{ r.note if r.status != 'sent' else '' }}</div></td>
+        <td class="actions">
+          <a class="btn sm" data-preview href="{{ url_for('row_pdf', job_id=job.id, row_id=r.id) }}" data-title="{{ r.name }}">View</a>
+          <button class="btn sm" data-edit>{{ 'Correct' if r.status == 'skip' else 'Edit' }}</button>
+          <button class="btn sm ghost" data-resend title="Send this certificate again" {% if r.status not in ('done','sent','uncertain') %}hidden{% endif %}>Resend</button>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<dialog id="edit-dialog" class="dialog">
+  <form id="edit-form">
+    <h2>Recipient details</h2>
+    <div class="field"><label for="e-name">Name as printed</label><input id="e-name" type="text" required></div>
+    <div class="field"><label for="e-email">Email</label><input id="e-email" type="email" required></div>
+    <div class="fields">
+      <div><label for="e-comp">Event</label><input id="e-comp" type="text" required></div>
+      <div><label for="e-date">Held on</label><input id="e-date" type="text" required placeholder="18 December 2026"></div>
+      <div><label for="e-level">Certificate</label><select id="e-level">{% for lv in LEVELS %}<option value="{{ lv }}">{{ LEVEL_LABEL[lv] }}</option>{% endfor %}</select></div>
+      <div id="e-rank-wrap"><label for="e-rank">Position</label><input id="e-rank" type="text" placeholder="1, 2, 3, Winner"></div>
+    </div>
+    <div class="row end mt-s"><button type="button" class="btn ghost" id="edit-cancel">Cancel</button><button class="btn primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('job.js') }}" defer></script>{% endblock %}

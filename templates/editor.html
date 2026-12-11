@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ t.name }} · {% endblock %}
+{% block main_class %}container wide{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="backlink" href="{{ url_for('designs') }}">← Designs</a>
+    <p class="eyebrow">Template editor</p>
+    <h1>Lay out your template</h1>
+    <p class="muted small">Drag text to move it. Click a text to change it on the right. <kbd>←↑→↓</kbd> nudge it (hold <kbd>Shift</kbd> for bigger steps), <kbd>Delete</kbd> removes it, <kbd>Ctrl/⌘ S</kbd> saves.</p>
+  </div>
+  <div class="row">
+    <span class="lv {{ t.level }}">{{ LEVEL_LABEL[t.level] }}</span>
+    <button class="btn" id="preview-btn">Preview real PDF</button>
+    <button class="btn primary" id="save-btn">Save</button>
+  </div>
+</div>
+
+<script type="application/json" id="editor-data">{{ {"layout": t.layout, "sample": sample, "save": url_for('design_save', tid=t.id), "pdf": url_for('design_sample', tid=t.id)}|tojson }}</script>
+
+<div class="editor">
+  <div>
+    <div class="canvas" id="canvas">
+      <img src="{{ url_for('design_image', tid=t.id) }}" alt="Template background" id="bg">
+      <div class="guide-v" id="guide"></div>
+    </div>
+    <p class="small muted mt-s">On screen, the text shows sample data. The actual certificate uses each person's details.</p>
+  </div>
+
+  <aside class="panel stack">
+    <section class="card">
+      <div class="field"><label for="tpl-name">Template name</label><input id="tpl-name" type="text" value="{{ t.name }}" maxlength="80"></div>
+      {% if in_use %}
+        <p class="small"><span class="badge sent">In use</span> for {{ LEVEL_LABEL[t.level] }} certificates</p>
+      {% else %}
+        <form method="post" action="{{ url_for('design_use', tid=t.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn gold" type="submit" id="use-btn">Use for {{ LEVEL_LABEL[t.level] }} certificates</button>
+        </form>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="row between"><h3>Texts on the certificate</h3><button class="btn sm" id="add-btn">+ Add text</button></div>
+      <div class="fieldlist" id="fieldlist"></div>
+    </section>
+
+    <section class="card" id="props" hidden>
+      <div class="field">
+        <label for="p-text">Text</label>
+        <textarea id="p-text" rows="2"></textarea>
+        <div class="ph-list mt-s" id="ph-list" aria-label="Insert a placeholder">
+          {% for p in ["name","competition","date","rank","reason","serial","issue_date"] %}<button type="button" data-ph="{{ p }}">{{ '{' ~ p ~ '}' }}</button>{% endfor %}
+        </div>
+      </div>
+      <div class="fields">
+        <div><label for="p-font">Font</label>
+          <select id="p-font">
+            {% for f in fonts %}<option value="{{ f }}">{{ f.replace('-', ' ').title() }}</option>{% endfor %}
+          </select></div>
+        <div><label for="p-color">Colour</label><input id="p-color" type="color"></div>
+      </div>
+      <div class="field"><label for="p-size">Size <span class="hint" id="p-size-v"></span></label><input id="p-size" type="range" min="0.008" max="0.15" step="0.001"></div>
+      <div class="field"><label for="p-maxw">Max width <span class="hint">(longer names shrink to fit)</span></label><input id="p-maxw" type="range" min="0.1" max="1" step="0.01"></div>
+      <div class="row between">
+        <div class="chips" role="group" aria-label="Alignment">
+          <button class="chip" data-align="left" aria-pressed="false">Left</button>
+          <button class="chip" data-align="center" aria-pressed="false">Center</button>
+          <button class="chip" data-align="right" aria-pressed="false">Right</button>
+        </div>
+        <label class="row small"><input id="p-upper" type="checkbox"> CAPITALS</label>
+      </div>
+      <div class="row between mt-s">
+        <button class="btn sm" id="center-btn">Center horizontally</button>
+        <button class="btn sm danger" id="del-btn">Remove</button>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('editor.js') }}" defer></script>{% endblock %}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}{% endblock %}Certificate Distributor</title>
+  <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ asset('app.css') }}">
+  <script src="{{ asset('app.js') }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skiplink" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="{{ url_for('index') }}">
+        <svg viewBox="0 0 40 40" aria-hidden="true" fill="none"><circle cx="20" cy="20" r="18.5" stroke="#c9a85a" stroke-width="1"/><circle cx="20" cy="20" r="14.5" stroke="#c9a85a" stroke-width="1" stroke-dasharray="1.2 2.2"/><path d="M13 15.5h14M13 20h14M13 24.5h8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="m24.5 26.5 2.2 2.2 3.8-4.4" stroke="#c9a85a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="brand-text"><b>Certificate Distributor</b><small>{{ org_name }}</small></span>
+      </a>
+      <nav aria-label="Main">
+        {% set ep = request.endpoint %}
+        <a href="{{ url_for('index') }}" {% if ep in ('index','job_page') %}aria-current="page"{% endif %}>Issue</a>
+        <a href="{{ url_for('designs') }}" {% if ep in ('designs','design_edit') %}aria-current="page"{% endif %}>Designs</a>
+        <a href="{{ url_for('history') }}" {% if ep == 'history' %}aria-current="page"{% endif %}>Register</a>
+        <a href="{{ url_for('settings_page') }}" {% if ep == 'settings_page' %}aria-current="page"{% endif %}>Settings</a>
+        {% if login_enabled and session.get('auth') %}
+        <form method="post" action="{{ url_for('logout') }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="linklike" type="submit">Sign out</button>
+        </form>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="{% block main_class %}container{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer"><div class="footer-in"><span>{{ org_name }}</span><span>Certificate Distributor</span></div></footer>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <dialog id="confirm-dialog" class="dialog">
+    <form method="dialog">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <p id="confirm-text"></p>
+      <div class="row end">
+        <button value="cancel" class="btn ghost">Cancel</button>
+        <button value="ok" class="btn primary" id="confirm-ok">Continue</button>
+      </div>
+    </form>
+  </dialog>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
