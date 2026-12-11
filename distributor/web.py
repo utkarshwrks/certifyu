@@ -435,8 +435,13 @@ def register(app):
             f = request.files.get("image")
             if not f or not f.filename:
                 return redirect(url_for("settings_page", sign="none") + "#signatures")
+            crop = request.form.get("crop", "").split(",")
             try:
-                render.save_signature(who, f.stream)
+                render.save_signature(who, f.stream, crop=crop if len(crop) == 4 else None,
+                                      angle=request.form.get("angle", "0"),
+                                      clean=request.form.get("clean") == "1")
+            except render.NoSignatureFound:
+                return redirect(url_for("settings_page", sign="empty") + "#signatures")
             except Exception:
                 return redirect(url_for("settings_page", sign="bad") + "#signatures")
         return redirect(url_for("settings_page", sign="ok") + "#signatures")

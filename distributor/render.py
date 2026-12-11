@@ -85,10 +85,155 @@ def signature_file(who):
     return local if os.path.exists(local) else None
 
 
-def save_signature(who, src):
-    """Store an uploaded signature (PNG with a transparent background works best)."""
-    import io
-    img = Image.open(src).convert("RGBA")
+class NoSignatureFound(ValueError):
+    """The uploaded picture has no visible pen strokes."""
+
+
+def _crop_fraction(img, crop):
+    """Cut the picture down to the part chosen in the browser: (x, y, w, h) as fractions of the image."""
+    try:
+        x, y, w, h = (min(1.0, max(0.0, float(v))) for v in crop)
+    except (TypeError, ValueError):
+        return img
+    if w < 0.01 or h < 0.01 or (w > 0.99 and h > 0.99):
+        return img
+    box = (int(x * img.width), int(y * img.height),
+           min(img.width, int(round((x + w) * img.width))), min(img.height, int(round((y + h) * img.height))))
+    return img.crop(box) if box[2] - box[0] > 4 and box[3] - box[1] > 4 else img
+
+
+def _trim(img, alpha, pad=0.04):
+    """Crop to the strokes, leaving a small margin."""
+    strong = alpha.point(lambda v: 255 if v > 90 else 0)
+    box = strong.getbbox()
+    if box is None:
+        raise NoSignatureFound("no ink")
+    m = int(max(box[2] - box[0], box[3] - box[1]) * pad) + 2
+    return img.crop((max(0, box[0] - m), max(0, box[1] - m),
+                     min(img.width, box[2] + m), min(img.height, box[3] + m)))
+
+
+def digitize_signature(img, trim=True):
+    """Turn a photo or scan of a signature into clean ink on a transparent background.
+
+    The paper (including uneven lighting and soft shadows) is estimated and removed, the strokes
+    are redrawn in the pen's own colour, and the empty margins are trimmed away (unless `trim`
+    is off, when the result keeps the size of the picture).
+    """
+    import numpy as np
+    from PIL import ImageFilter
+
+    rgba = img.convert("RGBA")
+    rgba.thumbnail((1800, 1800), Image.LANCZOS)
+    a = np.asarray(rgba.getchannel("A"))
+    if (a < 128).mean() > 0.10:                     # already a cut-out: keep its look, only trim it
+        return _trim(rgba, rgba.getchannel("A")) if trim else rgba
+
+    flat = Image.new("RGB", rgba.size, (255, 255, 255))
+    flat.paste(rgba, mask=rgba.getchannel("A"))
+    rgb = np.asarray(flat, dtype=np.float32)
+    gray = np.asarray(flat.convert("L"), dtype=np.float32)
+    if np.median(gray) < 110:                       # light ink on a dark background
+        gray = 255.0 - gray
+
+    # paper brightness around every pixel: strokes vanish under a max filter on a small copy
+    small = Image.fromarray(gray.astype(np.uint8)).copy()
+    small.thumbnail((220, 220), Image.BILINEAR)
+    small = small.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(4))
+    paper = np.asarray(small.resize(flat.size, Image.BICUBIC), dtype=np.float32)
+    paper = np.maximum(paper, gray)
+    dark = (paper - gray) / np.maximum(paper, 1.0)  # 0 = paper, 1 = black ink
+
+    lo = 0.10
+    inked = dark[dark > lo]
+    if inked.size < 30:
+        raise NoSignatureFound("no ink")
+    hi = max(lo + 0.08, 0.55 * float(np.percentile(inked, 90)))
+    alpha = np.clip((dark - lo) / (hi - lo), 0.0, 1.0)
+    alpha_img = Image.fromarray((alpha * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(3))
+    alpha = np.asarray(alpha_img, dtype=np.float32) / 255.0
+
+    core = alpha > 0.85                             # one ink colour: the pen's, kept dark enough to print
+    if core.sum() < 20:
+        raise NoSignatureFound("no ink")
+    ink = np.median(rgb[core], axis=0)
+    if np.median(np.asarray(flat.convert("L"))) < 110:
+        ink = np.array([25.0, 25.0, 35.0])
+    lum = float(ink @ np.array([0.299, 0.587, 0.114]))
+    if lum > 85:
+        ink *= 85 / lum
+
+    out = np.empty(alpha.shape + (4,), dtype=np.uint8)
+    out[..., :3] = ink.astype(np.uint8)
+    out[..., 3] = (alpha * 255).astype(np.uint8)
+    res = Image.fromarray(out, "RGBA")
+    return _trim(res, alpha_img) if trim else res
+
+
+def _crop_values(crop):
+    """(x, y, w, h) fractions from the browser, or None when nothing (or everything) was selected."""
+    try:
+        x, y, w, h = (min(1.0, max(0.0, float(v))) for v in crop)
+    except (TypeError, ValueError):
+        return None
+    return None if w < 0.01 or h < 0.01 or (w > 0.99 and h > 0.99) else (x, y, w, h)
+
+
+def _source_box(size, angle, crop):
+    """The part of the unturned picture that a selection made on the turned picture covers."""
+    import math
+    w, h = size
+    t = math.radians(angle)
+    c, s = math.cos(t), math.sin(t)
+    rw, rh = abs(w * c) + abs(h * s), abs(w * s) + abs(h * c)      # size after turning
+    x, y, cw, ch = crop
+    xs, ys = [], []
+    for px, py in ((x, y), (x + cw, y), (x, y + ch), (x + cw, y + ch)):
+        dx, dy = (px - 0.5) * rw, (py - 0.5) * rh
+        xs.append(dx * c + dy * s + w / 2)
+        ys.append(-dx * s + dy * c + h / 2)
+    box = (max(0, int(min(xs))), max(0, int(min(ys))), min(w, int(max(xs)) + 1), min(h, int(max(ys)) + 1))
+    return box if box[2] - box[0] > 4 and box[3] - box[1] > 4 else None
+
+
+def prepare_signature(img, crop=None, angle=0.0, clean=True):
+    """Apply what the uploader chose: turn the picture by `angle` degrees clockwise, keep the selected
+    part (`crop`, fractions of the turned picture) and, with `clean`, remove the paper."""
+    img = img.convert("RGBA")
+    img.thumbnail((1800, 1800), Image.LANCZOS)
+    try:
+        angle = float(angle or 0)
+    except (TypeError, ValueError):
+        angle = 0.0
+    angle = ((angle + 180) % 360) - 180 if abs(angle) < 3600 else 0.0
+    crop = _crop_values(crop) if crop else None
+
+    if abs(angle) < 0.05:
+        if crop:
+            img = _crop_fraction(img, crop)
+        return digitize_signature(img) if clean else img
+
+    if clean:
+        # Clean before turning, so that the empty corners a turn adds are never mistaken for paper,
+        # and only inside the selection, so that nothing else in the photo sets the ink colour.
+        box = _source_box(img.size, angle, crop) if crop else None
+        if box:
+            part = digitize_signature(img.crop(box), trim=False)
+            img = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            img.paste(part, box[:2])
+        else:
+            img = digitize_signature(img, trim=False)
+    img = img.rotate(-angle, resample=Image.BICUBIC, expand=True)
+    if crop:
+        img = _crop_fraction(img, crop)
+    return _trim(img, img.getchannel("A")) if clean else img
+
+
+def save_signature(who, src, crop=None, angle=0.0, clean=True):
+    """Store an uploaded signature. `crop` and `angle` are the part and the turn picked in the
+    browser; `clean` removes the paper so that only the pen strokes are printed on the certificate."""
+    from PIL import ImageOps
+    img = prepare_signature(ImageOps.exif_transpose(Image.open(src)), crop=crop, angle=angle, clean=clean)
     img.thumbnail((1400, 700), Image.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
