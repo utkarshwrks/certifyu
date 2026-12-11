@@ -1,0 +1,9 @@
+flask>=3.0
+waitress>=3.0
+flask-compress>=1.15
+pandas>=2.2
+openpyxl>=3.1
+xlrd>=2.0
+pillow>=10.0
+pymupdf>=1.24
+psycopg[binary]>=3.2

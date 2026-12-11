@@ -1,0 +1,11 @@
+.env
+.venv/
+data/
+__pycache__/
+*.pyc
+.DS_Store
+.vercel/
+
+# personal data stays out of the repository
+core/signatures/*.png
+demo/test_real_emails.*
