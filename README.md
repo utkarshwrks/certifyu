@@ -1,4 +1,4 @@
-# Certificate Distributor
+# Certificate Distributor:
 
 A web application for issuing event certificates. Enter the event and the recipients (typed, or an
 Excel/CSV sheet), review every certificate, and send each person their own PDF by email.
