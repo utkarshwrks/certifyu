@@ -1,0 +1,294 @@
+"""Draws certificates: built-in designs for the three levels, or text placed on an uploaded template."""
+import hashlib
+import io
+import json
+import os
+import sys
+import threading
+import uuid
+from datetime import datetime
+
+from PIL import Image, ImageDraw
+
+from . import db, settings
+from .config import CORE_DIR, DATA_DIR, TEMPLATES_DIR
+
+sys.path.insert(0, CORE_DIR)
+import make_certificates as mc          # noqa: E402  (original drawing code, unchanged look)
+import achievers_certificate as ac      # noqa: E402
+
+RENDER_LOCK = threading.Lock()          # the drawing code uses module settings: one render at a time
+PREVIEW_DIR = os.path.join(DATA_DIR, "previews")
+os.makedirs(PREVIEW_DIR, exist_ok=True)
+Image.MAX_IMAGE_PIXELS = 60_000_000     # refuse decompression bombs
+
+SERIAL_TAG = {"participation": "", "achievement": "A", "appreciation": "AP"}
+TITLE = {"participation": "CERTIFICATE OF PARTICIPATION", "achievement": "CERTIFICATE OF ACHIEVEMENT",
+         "appreciation": "CERTIFICATE OF APPRECIATION"}
+
+SANS = ["Arial.ttf", "Helvetica.ttc", "LiberationSans-Regular.ttf", "DejaVuSans.ttf"]
+SANS_BOLD = ["Arial Bold.ttf", "arialbd.ttf", "LiberationSans-Bold.ttf", "DejaVuSans-Bold.ttf"]
+SCRIPT = ["Apple Chancery.ttf", "SnellRoundhand.ttc", "Brush Script.ttf", "BRUSHSCI.TTF"] + mc.BOLDITAL
+FONTS = {
+    "serif": mc.REG, "serif-bold": mc.BOLD, "serif-italic": mc.ITAL, "serif-bolditalic": mc.BOLDITAL,
+    "sans": SANS, "sans-bold": SANS_BOLD, "script": SCRIPT,
+}
+ANCHOR = {"center": "mm", "left": "lm", "right": "rm"}
+
+
+# ---------------------------- values for {placeholders} ----------------------------
+def serial_text(org, level, serial):
+    return f"{org['serial_prefix']}-{SERIAL_TAG.get(level, '')}{int(serial):03d}" if serial else ""
+
+
+def values_for(row, org, serial=None):
+    return {
+        "name": row.get("name", ""), "branch": row.get("branch") or "",
+        "competition": row.get("competition", ""), "date": row.get("date", ""),
+        "rank": row.get("rank_text") or row.get("rank", ""), "reason": row.get("reason", ""),
+        "serial": serial_text(org, row["level"], serial), "level": db.LEVEL_LABEL.get(row["level"], ""),
+        "issue_date": datetime.today().strftime("%d %B %Y"),
+    }
+
+
+def _apply_org(org):
+    mc.CLUB_LINE, mc.COLLEGE_LINE = org["club_line"], org["college_line"]
+    mc.ORGANISER, mc.INSTITUTE_SHORT = org["organiser"], org["institute_short"]
+    mc.SERIAL_PREFIX = org["serial_prefix"]
+    mc.TRAINING_HEAD_NAME, mc.PRINCIPAL_NAME = org["training_head_name"], org["principal_name"]
+    mc.SIGN_TRAINING_HEAD = signature_file("training_head") or ""
+    mc.SIGN_PRINCIPAL = signature_file("principal") or ""
+
+
+# ---------------------------- signatures ----------------------------
+SIGNERS = {"training_head": "Training Head", "principal": "Principal"}
+SIGN_DIR = os.path.join(DATA_DIR, "signatures")
+
+
+def signature_file(who):
+    """Signature image of a signer: uploaded on the Settings page (kept in the database),
+    otherwise a file placed in core/signatures/. None = the line is left empty."""
+    if who not in SIGNERS:
+        return None
+    version = db.get_setting(f"sign_{who}")
+    if version:
+        path = os.path.join(SIGN_DIR, f"{who}_{version}.png")
+        if not os.path.exists(path):
+            data = db.get_blob(f"sign_{who}.png")
+            if data is None:
+                return None
+            os.makedirs(SIGN_DIR, exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+        return path
+    local = os.path.join(CORE_DIR, "signatures", f"{who}.png")
+    return local if os.path.exists(local) else None
+
+
+def save_signature(who, src):
+    """Store an uploaded signature (PNG with a transparent background works best)."""
+    import io
+    img = Image.open(src).convert("RGBA")
+    img.thumbnail((1400, 700), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    db.put_blob(f"sign_{who}.png", buf.getvalue())
+    db.set_setting(f"sign_{who}", uuid.uuid4().hex[:8])
+
+
+def remove_signature(who):
+    db.delete_blob(f"sign_{who}.png")
+    db.delete_setting(f"sign_{who}")
+
+
+# ---------------------------- public entry point ----------------------------
+def render(row, out_dir, serial=None, org=None):
+    """Create the PDF for one row. Returns its path."""
+    org = org or settings.get_all()
+    os.makedirs(out_dir, exist_ok=True)
+    tpl_id = org["level_template"].get(row["level"]) or ""
+    tpl = get_template(tpl_id) if tpl_id else None
+    with RENDER_LOCK:
+        if tpl:
+            return _render_on_template(tpl, row, out_dir, serial, org)
+        return _render_builtin(row, out_dir, serial, org)
+
+
+def _render_builtin(row, out_dir, serial, org):
+    _apply_org(org)
+    level = row["level"]
+    name, branch, comp, date = row["name"], row.get("branch", ""), row["competition"], row["date"]
+    if level == "achievement":
+        path, _ = ac.make_achiever_certificate(name, branch, comp, row.get("rank") or "Winner", date,
+                                               serial=serial, out_dir=out_dir)
+        return path
+    if level == "appreciation":
+        vals = values_for(row, org, serial)
+        if row.get("reason"):
+            line = settings.fill("in appreciation of {reason}, in", vals)
+        else:
+            line = settings.fill(org["appreciation_line"], vals)
+        return mc.make_certificate(name, branch, comp, date, serial=serial, out_dir=out_dir,
+                                   title=TITLE["appreciation"], intro="This certificate is proudly presented to",
+                                   body_line=line, serial_tag=SERIAL_TAG["appreciation"])
+    return mc.make_certificate(name, branch, comp, date, serial=serial, out_dir=out_dir,
+                               body_line=settings.fill(org["participation_line"], values_for(row, org, serial)))
+
+
+def _font(kind, px):
+    return mc.find_font(FONTS.get(kind, mc.REG), max(8, int(px)))
+
+
+def _render_on_template(tpl, row, out_dir, serial, org):
+    img = Image.open(template_file(tpl["image"])).convert("RGB")
+    W, H = img.size
+    draw = ImageDraw.Draw(img)
+    vals = values_for(row, org, serial)
+    for f in tpl["layout"].get("fields", []):
+        text = settings.fill(f.get("text", ""), vals).strip()
+        if not text:
+            continue
+        if f.get("upper"):
+            text = text.upper()
+        px = float(f.get("size", 0.04)) * H
+        max_w = float(f.get("max_w", 0.8)) * W
+        font = _font(f.get("font", "serif"), px)
+        while draw.textlength(text, font=font) > max_w and px > 10:     # shrink long names to fit
+            px *= 0.94
+            font = _font(f.get("font", "serif"), px)
+        draw.text((float(f.get("x", 0.5)) * W, float(f.get("y", 0.5)) * H), text, font=font,
+                  fill=f.get("color", "#222222"), anchor=ANCHOR.get(f.get("align"), "mm"))
+    fname = f"{int(serial):03d}_{mc.safe_filename(row['name'])}_{row['level']}.pdf" if serial \
+        else f"{mc.safe_filename(row['name'])}_{row['level']}.pdf"
+    out = os.path.join(out_dir, fname)
+    img.save(out, "PDF", resolution=max(W, H) / 11.69)      # prints as A4
+    return out
+
+
+# ---------------------------- templates ----------------------------
+def default_layout(level):
+    base = [
+        {"text": "{name}", "x": 0.5, "y": 0.47, "size": 0.07, "font": "serif-bolditalic", "color": "#232323",
+         "align": "center", "max_w": 0.7},
+        {"text": "“{competition}”", "x": 0.5, "y": 0.62, "size": 0.045, "font": "serif-bold", "color": "#142658",
+         "align": "center", "max_w": 0.75},
+        {"text": "held on {date}", "x": 0.5, "y": 0.69, "size": 0.028, "font": "serif", "color": "#232323",
+         "align": "center", "max_w": 0.8},
+        {"text": "Certificate No: {serial}", "x": 0.1, "y": 0.92, "size": 0.018, "font": "serif",
+         "color": "#696969", "align": "left", "max_w": 0.4},
+    ]
+    line = {
+        "participation": "has successfully participated in",
+        "achievement": "for securing {rank} in",
+        "appreciation": "in appreciation of the valuable contribution to",
+    }[level]
+    base.insert(1, {"text": line, "x": 0.5, "y": 0.555, "size": 0.028, "font": "serif", "color": "#232323",
+                    "align": "center", "max_w": 0.85})
+    if level == "achievement":
+        base.insert(0, {"text": "{rank}", "x": 0.5, "y": 0.37, "size": 0.05, "font": "serif-bold",
+                        "color": "#b88e32", "align": "center", "max_w": 0.6, "upper": True})
+    return {"fields": base}
+
+
+def import_template_file(data, filename):
+    """PDF / PNG / JPG bytes -> stored high-res PNG + light JPEG for the editor. Returns (name, w, h)."""
+    ext = os.path.splitext(filename)[1].lower()
+    if ext == ".pdf":
+        import pymupdf
+        doc = pymupdf.open(stream=data, filetype="pdf")
+        page = doc[0]
+        zoom = 3508 / max(page.rect.width, page.rect.height)
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+        img = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
+    else:
+        img = Image.open(io.BytesIO(data))
+        img.verify()                                    # rejects broken / disguised files
+        img = Image.open(io.BytesIO(data))
+        if img.mode in ("RGBA", "LA", "P"):
+            img = img.convert("RGBA")
+            bg = Image.new("RGB", img.size, (255, 255, 255))
+            bg.paste(img, mask=img.split()[-1])
+            img = bg
+        img = img.convert("RGB")
+    long_side = max(img.size)
+    if long_side < 2400 or long_side > 7000:            # good print quality, sane memory use
+        scale = 3508 / long_side
+        img = img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)
+    tid = uuid.uuid4().hex[:12]
+    img.save(os.path.join(TEMPLATES_DIR, f"{tid}.png"), optimize=True)
+    web = img.copy()
+    web.thumbnail((1600, 1600), Image.LANCZOS)
+    web.save(os.path.join(TEMPLATES_DIR, f"{tid}_web.jpg"), quality=85, optimize=True, progressive=True)
+    for name in (f"{tid}.png", f"{tid}_web.jpg"):          # the database copy survives serverless restarts
+        with open(os.path.join(TEMPLATES_DIR, name), "rb") as f:
+            db.put_blob(name, f.read())
+    return tid, img.width, img.height
+
+
+def template_file(name):
+    """Path of a stored template image; restored from the database when the local copy is gone."""
+    name = os.path.basename(name)
+    path = os.path.join(TEMPLATES_DIR, name)
+    if not os.path.exists(path):
+        data = db.get_blob(name)
+        if data is None:
+            raise FileNotFoundError(f"Template image {name} is missing")
+        with open(path, "wb") as f:
+            f.write(data)
+    return path
+
+
+def delete_template_files(tid):
+    for name in (f"{tid}.png", f"{tid}_web.jpg"):
+        db.delete_blob(name)
+        try:
+            os.remove(os.path.join(TEMPLATES_DIR, name))
+        except OSError:
+            pass
+
+
+def get_template(tid):
+    t = db.q1("SELECT * FROM templates WHERE id=?", (tid,))
+    if t:
+        t["layout"] = json.loads(t["layout"])
+    return t
+
+
+# ---------------------------- PNG previews (for the gallery and editor) ----------------------------
+SAMPLE = {
+    "participation": {"name": "Riya Sharma", "branch": "CSE", "competition": "Debate", "date": "08 December 2026",
+                      "rank": "", "rank_text": "", "reason": ""},
+    "achievement": {"name": "Aman Verma", "branch": "ECE", "competition": "Debate", "date": "08 December 2026",
+                    "rank": "1", "rank_text": "First Position", "reason": ""},
+    "appreciation": {"name": "Neha Patel", "branch": "IT", "competition": "Debate", "date": "08 December 2026",
+                     "rank": "", "rank_text": "", "reason": ""},
+}
+
+
+def pdf_to_png(pdf_path, width=1100):
+    import pymupdf
+    doc = pymupdf.open(pdf_path)
+    page = doc[0]
+    zoom = width / page.rect.width
+    return page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False).tobytes("png")
+
+
+def sample_preview(level, org=None):
+    """PNG of the current design of a level with sample data (cached until settings/template change)."""
+    org = org or settings.get_all()
+    tid = org["level_template"].get(level) or ""
+    tpl = get_template(tid) if tid else None
+    code = [os.path.getmtime(os.path.join(CORE_DIR, f)) for f in ("make_certificates.py", "achievers_certificate.py")]
+    code.append(os.path.getmtime(os.path.join(CORE_DIR, mc.WATERMARK_LOGO)) if mc.WATERMARK_LOGO else 0)
+    code += [signature_file(w) for w in SIGNERS]
+    sig = hashlib.sha1(json.dumps([org, tpl, code], sort_keys=True, default=str).encode()).hexdigest()[:16]
+    png = os.path.join(PREVIEW_DIR, f"{level}_{sig}.png")
+    if not os.path.exists(png):
+        row = dict(SAMPLE[level], level=level)
+        tmp = os.path.join(PREVIEW_DIR, "tmp_" + uuid.uuid4().hex[:8])
+        pdf = render(row, tmp, serial=1, org=org)
+        with open(png, "wb") as f:
+            f.write(pdf_to_png(pdf))
+        os.remove(pdf)
+        os.rmdir(tmp)
+    return png
