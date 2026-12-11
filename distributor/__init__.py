@@ -42,6 +42,8 @@ def create_app():
 
     def asset(filename):
         path = os.path.join(app.static_folder, filename)
+        if not os.path.exists(path):          # static files served by the host's CDN, not bundled with the app
+            return url_for("static", filename=filename, v=config.BUILD_ID)
         mtime = os.path.getmtime(path)
         if asset_hash.get(filename, (0,))[0] != mtime:
             with open(path, "rb") as f:
@@ -138,7 +140,10 @@ def create_app():
 
 
 def _setup_logging(app):
-    handler = RotatingFileHandler(config.LOG_PATH, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    if config.SERVERLESS:                     # the host collects standard output; there is no lasting log file
+        handler = logging.StreamHandler()
+    else:
+        handler = RotatingFileHandler(config.LOG_PATH, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     for name in ("distributor", "waitress"):
         lg = logging.getLogger(name)

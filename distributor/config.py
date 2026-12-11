@@ -29,7 +29,23 @@ def env(name, default=""):
 
 
 # Serverless hosts (Vercel): no background threads, and only /tmp is writable and it is not permanent.
-SERVERLESS = bool(env("VERCEL") or env("VERCEL_ENV") or env("VERCEL_URL") or env("SERVERLESS") == "1")
+def _read_only_host():
+    """Serverless bundles are mounted read-only: if the app folder cannot be written, only /tmp can be used."""
+    if env("DATA_DIR"):
+        return False
+    try:
+        os.makedirs(os.path.join(BASE_DIR, "data"), exist_ok=True)
+        probe = os.path.join(BASE_DIR, "data", ".write-test")
+        with open(probe, "w"):
+            pass
+        os.remove(probe)
+        return False
+    except OSError:
+        return True
+
+
+SERVERLESS = bool(env("VERCEL") or env("VERCEL_ENV") or env("VERCEL_URL") or env("AWS_LAMBDA_FUNCTION_NAME")
+                  or env("SERVERLESS") == "1" or _read_only_host())
 DATABASE_URL = env("DATABASE_URL") or env("POSTGRES_URL")
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
@@ -63,6 +79,7 @@ def _secret_key():
 
 
 SECRET_KEY = _secret_key()
+BUILD_ID = (env("VERCEL_GIT_COMMIT_SHA") or env("VERCEL_DEPLOYMENT_ID") or "1")[:10]
 ACCESS_PASSWORD = env("APP_ACCESS_PASSWORD")             # empty = no login screen (local use only)
 HOST = env("HOST", "127.0.0.1")
 PORT = int(env("PORT", "8000") or 8000)
