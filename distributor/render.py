@@ -55,6 +55,7 @@ def _apply_org(org):
     mc.CLUB_LINE, mc.COLLEGE_LINE = org["club_line"], org["college_line"]
     mc.ORGANISER, mc.INSTITUTE_SHORT = org["organiser"], org["institute_short"]
     mc.SERIAL_PREFIX = org["serial_prefix"]
+    mc.HELD_LINE = org["held_line"]
     mc.TRAINING_HEAD_NAME, mc.PRINCIPAL_NAME = org["training_head_name"], org["principal_name"]
     mc.SIGN_TRAINING_HEAD = signature_file("training_head") or ""
     mc.SIGN_PRINCIPAL = signature_file("principal") or ""

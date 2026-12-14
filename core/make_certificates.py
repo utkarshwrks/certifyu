@@ -57,6 +57,7 @@ WATERMARK_WIDTH = 1900                    # pixels on the 3508 px wide page
 SIGN_TRAINING_HEAD = "signatures/training_head.png"
 SIGN_PRINCIPAL     = "signatures/principal.png"
 TRAINING_HEAD_NAME = "Mukta Dengra"      # printed under the signature ("" to hide)
+HELD_LINE = "organised by {organiser}, held on {date}."   # line under the event name; {organiser} {date} {competition}
 PRINCIPAL_NAME     = ""                  # e.g. "Dr. Name Surname" - add when you want it printed
 
 # Colours
@@ -123,6 +124,16 @@ def centered(draw, text, y, font, fill, cx=W // 2, spacing=0):
             x += tw(draw, c, font) + spacing
     else:
         draw.text((cx - tw(draw, text, font) / 2, y), text, font=font, fill=fill)
+
+
+class _Keep(dict):
+    def __missing__(self, key):          # unknown {placeholder} stays as typed
+        return "{" + key + "}"
+
+
+def held_text(date, competition=""):
+    """The 'organised by ..., held on ...' line, from the editable HELD_LINE wording."""
+    return (HELD_LINE or "").format_map(_Keep(organiser=ORGANISER, date=date, competition=competition)).strip()
 
 
 def fit_font(draw, text, candidates, start, max_w):
@@ -277,7 +288,8 @@ def make_certificate(name, branch="", competition="", date="", serial=None, out_
     cf = fit_font(draw, f"\u201c{competition}\u201d", BOLD, 105, W - 800)
     centered(draw, f"\u201c{competition}\u201d", 1475, cf, NAVY)
     divider(draw, 1650)
-    centered(draw, f"organised by {ORGANISER}, held on {date}.", 1700, body, DARK)
+    held = held_text(date, competition)
+    centered(draw, held, 1700, fit_font(draw, held, REG, 64, W - 600), DARK)
 
     # signatures
     base_y = 2050

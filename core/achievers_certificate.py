@@ -163,8 +163,8 @@ def make_achiever_certificate(name, branch, competition, rank, date="", serial=N
 
     comp_txt = f"\u201c{competition}\u201d"
     mc.centered(draw, comp_txt, 1465, mc.fit_font(draw, comp_txt, mc.BOLD, 100, W - 800), NAVY)
-    mc.centered(draw, f"organised by {mc.ORGANISER}, held on {date}.", 1600,
-                mc.find_font(mc.REG, 60), DARK)
+    held = mc.held_text(date, competition)
+    mc.centered(draw, held, 1600, mc.fit_font(draw, held, mc.REG, 60, W - 600), DARK)
 
     # signatures (same as participation certificate)
     base_y = 2070
@@ -327,7 +327,8 @@ def make_finalist_certificate(name, branch="", competition="", date="", serial=N
     mc.centered(draw, line, 1375, mc.fit_font(draw, line, mc.REG, 62, W - 600), DARK)
     comp_txt = f"“{competition}”"
     mc.centered(draw, comp_txt, 1465, mc.fit_font(draw, comp_txt, mc.BOLD, 100, W - 800), WINE)
-    mc.centered(draw, f"organised by {mc.ORGANISER}, held on {date}.", 1600, mc.find_font(mc.REG, 60), DARK)
+    held = mc.held_text(date, competition)
+    mc.centered(draw, held, 1600, mc.fit_font(draw, held, mc.REG, 60, W - 600), DARK)
 
     # signatures
     base_y = 2070

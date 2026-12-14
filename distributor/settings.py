@@ -17,6 +17,7 @@ DEFAULTS = {
     "participation_line": "has successfully participated in the competition",
     "appreciation_line": "in appreciation of the valuable contribution to",
     "finalist_line": "for being selected as a Finalist in the competition",
+    "held_line": "organised by {organiser}, held on {date}.",
     # which design each level uses: "" = built-in design, otherwise a template id
     "level_template": {"participation": "", "achievement": "", "finalist": "", "appreciation": ""},
     "subject_participation": "Certificate of Participation - {competition} | The Literature Club, GGITS",
