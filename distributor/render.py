@@ -421,6 +421,11 @@ SAMPLE = {
 }
 
 
+def sample_row(level):
+    """Sample details for a level, dated today."""
+    return dict(SAMPLE[level], level=level, date=datetime.today().strftime("%d %B %Y"))
+
+
 def pdf_to_png(pdf_path, width=1100):
     import pymupdf
     doc = pymupdf.open(pdf_path)
@@ -429,18 +434,37 @@ def pdf_to_png(pdf_path, width=1100):
     return page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False).tobytes("png")
 
 
-def sample_preview(level, org=None):
-    """PNG of the current design of a level with sample data (cached until settings/template change)."""
+def _prune_previews(max_age=2 * 86400):
+    """Previews for other dates and names pile up: drop the ones not made in the last two days."""
+    import time
+    cutoff = time.time() - max_age
+    for f in os.listdir(PREVIEW_DIR):
+        path = os.path.join(PREVIEW_DIR, f)
+        try:
+            if f.endswith(".png") and os.path.getmtime(path) < cutoff:
+                os.remove(path)
+        except OSError:
+            pass
+
+
+def sample_preview(level, org=None, date=None, competition=None):
+    """PNG of the current design of a level with sample data (cached until settings/template change).
+    `date` and `competition` replace the sample's, so the preview can show the event being prepared;
+    without a date the preview shows today's."""
     org = org or settings.get_all()
+    sample = dict(SAMPLE[level], date=date or datetime.today().strftime("%d %B %Y"))
+    if competition:
+        sample["competition"] = competition
     tid = org["level_template"].get(level) or ""
     tpl = get_template(tid) if tid else None
     code = [os.path.getmtime(os.path.join(CORE_DIR, f)) for f in ("make_certificates.py", "achievers_certificate.py")]
     code.append(os.path.getmtime(os.path.join(CORE_DIR, mc.WATERMARK_LOGO)) if mc.WATERMARK_LOGO else 0)
     code += [signature_file(w) for w in SIGNERS]
-    sig = hashlib.sha1(json.dumps([org, tpl, code], sort_keys=True, default=str).encode()).hexdigest()[:16]
+    sig = hashlib.sha1(json.dumps([org, tpl, code, sample], sort_keys=True, default=str).encode()).hexdigest()[:16]
     png = os.path.join(PREVIEW_DIR, f"{level}_{sig}.png")
     if not os.path.exists(png):
-        row = dict(SAMPLE[level], level=level)
+        _prune_previews()
+        row = dict(sample, level=level)
         tmp = os.path.join(PREVIEW_DIR, "tmp_" + uuid.uuid4().hex[:8])
         pdf = render(row, tmp, serial=1, org=org)
         with open(png, "wb") as f:

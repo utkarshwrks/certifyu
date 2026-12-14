@@ -314,7 +314,9 @@ def register(app):
     def design_preview(level):
         if level not in db.LEVELS:
             abort(404)
-        resp = send_file(render.sample_preview(level), mimetype="image/png")
+        date = nice_date(request.args.get("date", "")[:20]) if request.args.get("date") else None
+        comp = re.sub(r"\s+", " ", request.args.get("competition", "")).strip()[:200] or None
+        resp = send_file(render.sample_preview(level, date=date, competition=comp), mimetype="image/png")
         resp.headers["Cache-Control"] = "private, max-age=60"
         return resp
 
@@ -341,7 +343,7 @@ def register(app):
     def design_edit(tid):
         t = _template_or_404(tid)
         org = settings.get_all()
-        sample = render.values_for(dict(render.SAMPLE[t["level"]], level=t["level"]), org, 1)
+        sample = render.values_for(render.sample_row(t["level"]), org, 1)
         return render_template("editor.html", t=t, sample=sample, fonts=FONTS,
                                in_use=org["level_template"].get(t["level"]) == tid)
 
@@ -383,7 +385,7 @@ def register(app):
         org["level_template"] = dict(org["level_template"], **{t["level"]: tid})
         tmp = tempfile.mkdtemp()
         try:
-            path = render.render(dict(render.SAMPLE[t["level"]], level=t["level"]), tmp, serial=1, org=org)
+            path = render.render(render.sample_row(t["level"]), tmp, serial=1, org=org)
             with open(path, "rb") as f:
                 data = f.read()
         finally:
