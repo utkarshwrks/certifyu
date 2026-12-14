@@ -80,6 +80,8 @@
     <div class="fields mt-s">
       <div><label for="participation_line">Participation line</label><input id="participation_line" name="participation_line" type="text" value="{{ org.participation_line }}"></div>
       <div><label for="appreciation_line">Appreciation line <span class="hint">(when no reason is given)</span></label><input id="appreciation_line" name="appreciation_line" type="text" value="{{ org.appreciation_line }}"></div>
+      <div><label for="finalist_line">Finalist line</label><input id="finalist_line" name="finalist_line" type="text" value="{{ org.finalist_line }}"></div>
+      <div><label for="held_line">Held-on line <span class="hint">({organiser}, {date}, {competition})</span></label><input id="held_line" name="held_line" type="text" value="{{ org.held_line }}"></div>
     </div>
   </section>
   <div class="row end"><button class="btn primary lg" type="submit">Save changes</button></div>
@@ -88,16 +90,29 @@
 <section class="card mt" id="signatures">
   <div class="card-title"><h2>Signatures</h2></div>
   {% if sign_note == 'bad' %}<div class="alert bad" role="alert">That file could not be read as an image.</div>
+  {% elif sign_note == 'empty' %}<div class="alert warn" role="alert">No signature could be found in that picture. Try a clearer photo, or select the signature more closely.</div>
   {% elif sign_note == 'none' %}<div class="alert warn" role="alert">Choose an image first.</div>{% endif %}
-  <p class="muted small">Printed above each name on the standard designs. A PNG with a transparent background works best. Without an image the line is left empty for signing by hand.</p>
+  <p class="muted small">Printed above each name on the standard designs. Any photo or scan works: turn and crop it after choosing the file, then the paper is removed and the empty space trimmed, so only the pen strokes are printed. Without an image the line is left empty for signing by hand.</p>
   <div class="split">
     {% for who, label, has, uploaded in signers %}
     <form method="post" action="{{ url_for('settings_signature', who=who) }}" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <p class="label-caps">{{ label }}</p>
       <div class="sign-box">{% if has %}<img src="{{ url_for('signature_image', who=who) }}" alt="{{ label }} signature">{% else %}<span class="muted small">No image</span>{% endif %}</div>
+      <div class="crop" data-crop hidden>
+        <div class="crop-stage" data-crop-stage><canvas role="img" aria-label="Chosen picture"></canvas><div class="crop-sel" data-crop-sel hidden></div></div>
+        <div class="crop-tools">
+          <button class="btn sm ghost" type="button" data-turn="-90">Turn left</button>
+          <button class="btn sm ghost" type="button" data-turn="90">Turn right</button>
+          <label class="crop-tilt">Straighten <input type="range" min="-45" max="45" step="0.5" value="0" data-tilt aria-label="{{ label }} straighten"> <output data-tilt-out>0&deg;</output></label>
+        </div>
+        <p class="muted small">Turn the picture until the signature is level, then drag over it to keep only that part. <button class="btn sm ghost" type="button" data-crop-reset hidden>Use whole picture</button></p>
+      </div>
+      <input type="hidden" name="crop" value="">
+      <input type="hidden" name="angle" value="0">
+      <label class="check mt-s"><input type="checkbox" name="clean" value="1" checked> Remove the paper background and trim automatically</label>
       <div class="row mt-s">
-        <input type="file" name="image" accept="image/png,image/jpeg,image/webp" aria-label="{{ label }} signature image">
+        <input type="file" name="image" accept="image/*" aria-label="{{ label }} signature image">
         <button class="btn sm" type="submit">Upload</button>
         {% if uploaded %}<button class="btn sm ghost danger" type="submit" name="action" value="remove">Remove</button>{% endif %}
       </div>

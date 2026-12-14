@@ -5,7 +5,7 @@
   const rowsById = new Map([...document.querySelectorAll("#rows tbody tr")].map((tr) => [Number(tr.dataset.id), tr]));
   const LABEL = { ready: "Ready", sent: "Sent", done: "Sent earlier", skip: "Needs attention", failed: "Failed, will retry", uncertain: "Unconfirmed" };
   const STEP = job.dataset.step === "1";
-  const LEVEL = { participation: "Participation", achievement: "Achievement", appreciation: "Appreciation" };
+  const LEVEL = { participation: "Participation", achievement: "Achievement", finalist: "Finalist", appreciation: "Appreciation" };
   const panels = ["fix", "ready", "nomail", "running", "done", "error"];
   let timer = null, filter = "all", counts = null, state = job.dataset.state, lastMsg = "";
 

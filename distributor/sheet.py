@@ -31,11 +31,20 @@ def level_of(value, rank):
     v = str(value or "").strip().lower()
     if v.startswith("apprec"):
         return "appreciation"
+    if v.startswith("final"):
+        return "finalist"
     if v.startswith("achiev") or v in ("winner", "rank", "merit"):
         return "achievement"
     if v.startswith("partic"):
         return "participation"
+    if is_finalist(rank):
+        return "finalist"
     return "achievement" if rank else "participation"
+
+
+def is_finalist(rank):
+    """'Finalist' written in the Rank column means the finalist certificate, not a ranked position."""
+    return str(rank or "").strip().lower().startswith("final")
 
 
 def clean(v):
@@ -71,7 +80,7 @@ def read_pasted(text):
         others = [p for p in parts if p and p != email]
         rec = {"name": others[0] if others else "", "email": email}
         for extra in others[1:]:
-            if extra.lower().startswith(("partic", "achiev", "apprec")):
+            if extra.lower().startswith(("partic", "achiev", "apprec", "final")):
                 rec["level"] = extra
             elif ac.parse_rank(extra)[0]:
                 rec["rank"] = extra
@@ -101,10 +110,16 @@ def build_rows(df, default_comp="", default_date="", default_level=""):
         rank = get("rank")
         if get("level"):
             level = level_of(get("level"), rank)          # the row says which level
+            if level == "achievement" and is_finalist(rank):
+                level = "finalist"                         # "Achievement" + rank "Finalist"
+        elif is_finalist(rank) and default_level != "appreciation":
+            level = "finalist"
         elif rank and default_level != "appreciation":
             level = "achievement"                          # a rank means a winner
         else:
             level = default_level or "participation"
+        if level == "finalist" and is_finalist(rank):
+            rank = ""                                      # the design already says Finalist
         rank_text = ac.parse_rank(rank)[1] if rank else ""
         email = sc.one_line(get("email")).lower().replace(" ", "")
         row = {"idx": len(rows), "line": int(i) + 2 if isinstance(i, int) else None, "level": level, "name": name,

@@ -163,8 +163,8 @@ def make_achiever_certificate(name, branch, competition, rank, date="", serial=N
 
     comp_txt = f"\u201c{competition}\u201d"
     mc.centered(draw, comp_txt, 1465, mc.fit_font(draw, comp_txt, mc.BOLD, 100, W - 800), NAVY)
-    mc.centered(draw, f"organised by {mc.ORGANISER}, held on {date}.", 1600,
-                mc.find_font(mc.REG, 60), DARK)
+    held = mc.held_text(date, competition)
+    mc.centered(draw, held, 1600, mc.fit_font(draw, held, mc.REG, 60, W - 600), DARK)
 
     # signatures (same as participation certificate)
     base_y = 2070
@@ -201,6 +201,166 @@ def make_achiever_certificate(name, branch, competition, rank, date="", serial=N
     out = os.path.join(folder, fname)
     img.save(out, "PDF", resolution=300.0)
     return out, label
+
+
+# ---------------------------- finalist certificate ----------------------------
+# A separate look from the 1st / 2nd / 3rd design: wine-red frame with corner brackets,
+# and a swallow-tail ribbon framed by laurel sprigs in place of the medal pill.
+WINE = (112, 24, 48)
+WINE2 = (70, 12, 28)          # darker wine for ribbon tails
+GOLD_LIGHT = (232, 196, 110)
+FINALIST_LINE = "for being selected as a Finalist in the competition"
+
+
+def draw_finalist_frame(draw):
+    draw.rectangle([0, 0, W, H], fill=WINE)
+    draw.rectangle([58, 58, W - 58, H - 58], outline=GOLD, width=4)
+    draw.rectangle([74, 74, W - 74, H - 74], outline=GOLD, width=2)
+    draw.rectangle([120, 120, W - 120, H - 120], fill=PAPER)
+    draw.rectangle([150, 150, W - 150, H - 150], outline=GOLD, width=5)
+    draw.rectangle([166, 166, W - 166, H - 166], outline=WINE, width=2)
+    # L-shaped corner brackets with a small diamond at each corner
+    arm, inset = 260, 196
+    for sx, sy in [(1, 1), (-1, 1), (-1, -1), (1, -1)]:
+        x = inset if sx > 0 else W - inset
+        y = inset if sy > 0 else H - inset
+        for off, wd, col in [(0, 9, GOLD), (26, 3, WINE)]:
+            cx, cy = x + sx * off, y + sy * off
+            draw.line([(cx, cy), (cx + sx * (arm - off), cy)], fill=col, width=wd)
+            draw.line([(cx, cy), (cx, cy + sy * (arm - off))], fill=col, width=wd)
+        d = 22
+        cx, cy = x + sx * 60, y + sy * 60
+        draw.polygon([(cx, cy - d), (cx + d, cy), (cx, cy + d), (cx - d, cy)], fill=GOLD)
+    # small diamonds centred on the top and bottom gold rules
+    for y in (150, H - 150):
+        d = 26
+        draw.polygon([(W // 2, y - d), (W // 2 + d, y), (W // 2, y + d), (W // 2 - d, y)], fill=GOLD, outline=WINE)
+
+
+def _leaf(draw, x, y, angle, length, width, fill):
+    """A pointed leaf whose base is at (x, y), pointing along `angle` (radians)."""
+    ca, sa = math.cos(angle), math.sin(angle)
+    pts = []
+    for i in range(13):
+        t = i / 12
+        pts.append((t * length, width / 2 * math.sin(math.pi * t)))
+    pts += [(t, -w) for t, w in reversed(pts[1:-1])]
+    draw.polygon([(x + px * ca - py * sa, y + px * sa + py * ca) for px, py in pts], fill=fill)
+
+
+def laurel(draw, x, cy, side, fill, r=95):
+    """A laurel sprig curving around the end of the ribbon. `x` is the sprig's outermost point;
+    side = -1 for the left sprig, +1 for the right one (mirror image)."""
+    ccx = x - side * r                                   # centre of the stem's circle, towards the ribbon
+
+    def at(deg):                                         # point on the stem and direction of travel (upwards)
+        f = math.radians(deg)
+        return (ccx + side * r * math.cos(f), cy - r * math.sin(f)), \
+            math.atan2(-r * math.cos(f), -side * r * math.sin(f))
+
+    draw.line([at(-62 + i * 3)[0] for i in range(42)], fill=fill, width=5, joint="curve")
+    for i in range(6):
+        (px, py), t = at(-52 + i * 20)
+        k = 1.0 - i * 0.07
+        _leaf(draw, px, py, t - 0.65, 62 * k, 25 * k, fill)
+        _leaf(draw, px, py, t + 0.65, 62 * k, 25 * k, fill)
+    (px, py), t = at(61)
+    _leaf(draw, px, py, t, 52, 22, fill)
+
+
+def finalist_ribbon(img, text, cy, h=130):
+    d = ImageDraw.Draw(img)
+    font = mc.find_font(mc.BOLD, 82)
+    spacing = 16
+    text_w = sum(mc.tw(d, c, font) + spacing for c in text) - spacing
+    half = int(text_w / 2) + 170
+    x0, x1, y0, y1 = W // 2 - half, W // 2 + half, cy - h // 2, cy + h // 2
+    drop, tail = 30, 170
+    # swallow tails, folded behind the band
+    for s, xe in ((-1, x0), (1, x1)):
+        outer = xe + s * tail
+        d.polygon([(xe - s * 50, y0 + drop), (outer, y0 + drop), (outer - s * 60, cy + drop),
+                   (outer, y1 + drop), (xe - s * 50, y1 + drop)], fill=WINE2)
+        d.polygon([(xe, y1), (xe - s * 50, y1 + drop), (xe - s * 50, y1)], fill=(40, 6, 16))
+    d.rectangle([x0, y0, x1, y1], fill=WINE)
+    d.rectangle([x0 + 12, y0 + 12, x1 - 12, y1 - 12], outline=GOLD, width=4)
+    for sx in (x0 + 75, x1 - 75):
+        star(d, sx, cy, 30, GOLD_LIGHT)
+    mc.centered(d, text, cy - 50, font, GOLD_LIGHT, spacing=spacing)
+    for s, xe in ((-1, x0), (1, x1)):
+        laurel(d, xe + s * (tail + 70), cy + 5, s, GOLD, r=95)
+
+
+def make_finalist_certificate(name, branch="", competition="", date="", serial=None, out_dir=OUTPUT_DIR,
+                              line=None, label="Finalist", serial_tag="F"):
+    competition = competition or mc.DEFAULT_COMPETITION
+    date = date or mc.DEFAULT_EVENT_DATE
+    issue = mc.ISSUE_DATE or mc.datetime.today().strftime("%d %B %Y")
+
+    img = Image.new("RGB", (W, H), PAPER)
+    draw = ImageDraw.Draw(img)
+    draw_finalist_frame(draw)
+    mc.draw_watermark(img)
+    draw = ImageDraw.Draw(img)
+
+    # header
+    mc.centered(draw, mc.CLUB_LINE, 205, mc.find_font(mc.BOLD, 105), WINE, spacing=14)
+    mc.centered(draw, mc.COLLEGE_LINE, 335, mc.find_font(mc.BOLD, 60), GOLD, spacing=6)
+    mc.paste_logos(img, 430, height=255, gap=180)
+    draw = ImageDraw.Draw(img)
+
+    # title + finalist ribbon
+    mc.centered(draw, "CERTIFICATE OF ACHIEVEMENT", 725, mc.find_font(mc.BOLD, 118), WINE, spacing=14)
+    finalist_ribbon(img, (label or "Finalist").upper(), cy=950)
+    draw = ImageDraw.Draw(img)
+
+    # body
+    mc.centered(draw, "This certificate is proudly presented to", 1070, mc.find_font(mc.ITAL, 60), GREY)
+    nf = mc.fit_font(draw, name, mc.BOLDITAL, 150, W - 800)
+    mc.centered(draw, name, 1140, nf, DARK)
+    cx = W // 2
+    draw.line([(cx - 950, 1335), (cx - 40, 1335)], fill=GOLD, width=4)
+    draw.line([(cx + 40, 1335), (cx + 950, 1335)], fill=GOLD, width=4)
+    draw.polygon([(cx, 1335 - 16), (cx + 16, 1335), (cx, 1335 + 16), (cx - 16, 1335)], fill=WINE)
+
+    line = line or FINALIST_LINE
+    mc.centered(draw, line, 1375, mc.fit_font(draw, line, mc.REG, 62, W - 600), DARK)
+    comp_txt = f"“{competition}”"
+    mc.centered(draw, comp_txt, 1465, mc.fit_font(draw, comp_txt, mc.BOLD, 100, W - 800), WINE)
+    held = mc.held_text(date, competition)
+    mc.centered(draw, held, 1600, mc.fit_font(draw, held, mc.REG, 60, W - 600), DARK)
+
+    # signatures
+    base_y = 2070
+    cols = [W // 2 - 950, W // 2, W // 2 + 950]
+    mc.signature(img, draw, mc.SIGN_TRAINING_HEAD, cols[0], base_y, box_h=300)
+    mc.signature(img, draw, mc.SIGN_PRINCIPAL, cols[1], base_y, box_h=300)
+    draw = ImageDraw.Draw(img)
+    mc.centered(draw, issue, base_y - 75, mc.find_font(mc.BOLD, 64), DARK, cx=cols[2])
+    for c in cols:
+        draw.line([(c - 330, base_y), (c + 330, base_y)], fill=DARK, width=4)
+    lab, sub = mc.find_font(mc.BOLD, 56), mc.find_font(mc.REG, 48)
+
+    def sign_label(c, designation, person):
+        mc.centered(draw, person or designation, base_y + 22, lab, WINE, cx=c)
+        mc.centered(draw, f"{designation}, {mc.INSTITUTE_SHORT}" if person else mc.INSTITUTE_SHORT,
+                    base_y + 85, sub, GREY, cx=c)
+
+    sign_label(cols[0], "Training Head", mc.TRAINING_HEAD_NAME)
+    sign_label(cols[1], "Principal", mc.PRINCIPAL_NAME)
+    mc.centered(draw, "Date of Issue", base_y + 22, lab, WINE, cx=cols[2])
+
+    if serial:
+        mc.centered(draw, f"Certificate No: {mc.SERIAL_PREFIX}-{serial_tag}{serial:03d}", H - 245,
+                    mc.find_font(mc.REG, 40), GREY)
+
+    folder = mc.P(out_dir)
+    os.makedirs(folder, exist_ok=True)
+    fname = f"{serial_tag}{serial:03d}_{mc.safe_filename(name)}_Finalist.pdf" if serial \
+        else f"{mc.safe_filename(name)}_Finalist.pdf"
+    out = os.path.join(folder, fname)
+    img.save(out, "PDF", resolution=300.0)
+    return out
 
 
 # ---------------------------- Excel handling ----------------------------

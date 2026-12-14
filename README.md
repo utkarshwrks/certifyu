@@ -7,7 +7,7 @@ Built for The Literature Club, GGITS; every name, line of wording and email can 
 
 ## Features
 
-- Three certificate types: **Participation**, **Achievement** (with position) and **Appreciation**
+- Four certificate types: **Participation**, **Achievement** (with position), **Finalist** (an achievement certificate with its own design) and **Appreciation**
 - Standard designs included, or upload your own background (PNG/JPG/PDF) and place the fields by dragging
 - Sender Gmail account, signatures, email subject and message are all edited in the browser
 - A permanent register of issued certificates: nobody is emailed the same certificate twice
@@ -32,8 +32,8 @@ The same values can instead be placed in `.env` (`EMAIL_ADDRESS`, `EMAIL_APP_PAS
 | --- | --- | --- |
 | Name | yes | printed on the certificate |
 | Email | yes | |
-| Rank | no | `1`, `2`, `3`, `Winner` … makes the row an Achievement certificate |
-| Level | no | Participation / Achievement / Appreciation, overrides the choice on the form |
+| Rank | no | `1`, `2`, `3`, `Winner` … makes the row an Achievement certificate; `Finalist` makes it a Finalist certificate |
+| Level | no | Participation / Achievement / Finalist / Appreciation, overrides the choice on the form |
 | Reason | no | for Appreciation, e.g. `anchoring the event` |
 | Competition, Date | no | override the event entered on the form |
 

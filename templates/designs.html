@@ -5,12 +5,12 @@
   <div>
     <p class="eyebrow">Designs</p>
     <h1>Certificate designs</h1>
-    <p class="lead">Each of the three levels uses the standard design, or a template you upload and lay out yourself.</p>
+    <p class="lead">Each level uses the standard design, or a template you upload and lay out yourself.</p>
   </div>
 </div>
 {% if error %}<div class="alert bad" role="alert">{{ error }}</div>{% endif %}
 
-<div class="grid three">
+<div class="grid two">
   {% for lv in LEVELS %}
   {% set current = org.level_template[lv] %}
   <section class="card design-card">

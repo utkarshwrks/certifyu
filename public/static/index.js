@@ -20,6 +20,21 @@
     shots.forEach((img) => { img.hidden = img.dataset.level !== r.value; if (!img.hidden && cap) cap.textContent = img.dataset.name; });
   }));
 
+  // the preview shows the event name and date typed in step 01
+  const comp = document.getElementById("competition"), date = document.getElementById("date");
+  let timer;
+  function refreshPreview() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const q = new URLSearchParams({ date: date.value });
+      if (comp.value.trim()) q.set("competition", comp.value.trim());
+      shots.forEach((img) => { img.src = img.src.split("?")[0] + "?" + q; });
+    }, 500);
+  }
+  date.addEventListener("change", refreshPreview);
+  comp.addEventListener("change", refreshPreview);
+  if (comp.value.trim() || date.value !== date.defaultValue) refreshPreview();     // values kept by the browser after going back
+
   // live count of typed people
   const hint = document.getElementById("paste-count"), base = hint.innerHTML;
   pasted.addEventListener("input", () => {

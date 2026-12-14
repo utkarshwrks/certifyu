@@ -41,6 +41,10 @@
           <span class="type-body"><b>Achievement</b><small>Winners and ranked positions</small></span>
         </label>
         <label class="type-card">
+          <input type="radio" name="level" value="finalist">
+          <span class="type-body"><b>Finalist</b><small>Reached the finals, not placed</small></span>
+        </label>
+        <label class="type-card">
           <input type="radio" name="level" value="appreciation">
           <span class="type-body"><b>Appreciation</b><small>Organisers, volunteers, judges</small></span>
         </label>
@@ -57,7 +61,7 @@
       <div class="tab-panel" data-panel="type">
         <label for="pasted" class="sr">Recipients, one per line</label>
         <textarea name="pasted" id="pasted" rows="7" class="mono" placeholder="Riya Sharma, riya@gmail.com&#10;Aman Verma, aman@gmail.com"></textarea>
-        <p class="hint" id="paste-count">One recipient per line: <b>Name, Email</b>. For a ranked position add it at the end: <code>Aman Verma, aman@gmail.com, 1</code></p>
+        <p class="hint" id="paste-count">One recipient per line: <b>Name, Email</b>. For a ranked position add it at the end: <code>Aman Verma, aman@gmail.com, 1</code> or <code>Finalist</code></p>
       </div>
 
       <div class="tab-panel" data-panel="file" hidden>
