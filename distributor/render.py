@@ -1,4 +1,4 @@
-"""Draws certificates: built-in designs for the three levels, or text placed on an uploaded template."""
+"""Draws certificates: built-in designs for each level, or text placed on an uploaded template."""
 import hashlib
 import io
 import json
@@ -22,9 +22,9 @@ PREVIEW_DIR = os.path.join(DATA_DIR, "previews")
 os.makedirs(PREVIEW_DIR, exist_ok=True)
 Image.MAX_IMAGE_PIXELS = 60_000_000     # refuse decompression bombs
 
-SERIAL_TAG = {"participation": "", "achievement": "A", "appreciation": "AP"}
+SERIAL_TAG = {"participation": "", "achievement": "A", "finalist": "F", "appreciation": "AP"}
 TITLE = {"participation": "CERTIFICATE OF PARTICIPATION", "achievement": "CERTIFICATE OF ACHIEVEMENT",
-         "appreciation": "CERTIFICATE OF APPRECIATION"}
+         "finalist": "CERTIFICATE OF ACHIEVEMENT", "appreciation": "CERTIFICATE OF APPRECIATION"}
 
 SANS = ["Arial.ttf", "Helvetica.ttc", "LiberationSans-Regular.ttf", "DejaVuSans.ttf"]
 SANS_BOLD = ["Arial Bold.ttf", "arialbd.ttf", "LiberationSans-Bold.ttf", "DejaVuSans-Bold.ttf"]
@@ -267,6 +267,10 @@ def _render_builtin(row, out_dir, serial, org):
         path, _ = ac.make_achiever_certificate(name, branch, comp, row.get("rank") or "Winner", date,
                                                serial=serial, out_dir=out_dir)
         return path
+    if level == "finalist":
+        return ac.make_finalist_certificate(name, branch, comp, date, serial=serial, out_dir=out_dir,
+                                            line=settings.fill(org["finalist_line"], values_for(row, org, serial)),
+                                            serial_tag=SERIAL_TAG["finalist"])
     if level == "appreciation":
         vals = values_for(row, org, serial)
         if row.get("reason"):
@@ -325,6 +329,7 @@ def default_layout(level):
     line = {
         "participation": "has successfully participated in",
         "achievement": "for securing {rank} in",
+        "finalist": "for being selected as a Finalist in",
         "appreciation": "in appreciation of the valuable contribution to",
     }[level]
     base.insert(1, {"text": line, "x": 0.5, "y": 0.555, "size": 0.028, "font": "serif", "color": "#232323",
@@ -332,6 +337,9 @@ def default_layout(level):
     if level == "achievement":
         base.insert(0, {"text": "{rank}", "x": 0.5, "y": 0.37, "size": 0.05, "font": "serif-bold",
                         "color": "#b88e32", "align": "center", "max_w": 0.6, "upper": True})
+    if level == "finalist":
+        base.insert(0, {"text": "Finalist", "x": 0.5, "y": 0.37, "size": 0.05, "font": "serif-bold",
+                        "color": "#701830", "align": "center", "max_w": 0.6, "upper": True})
     return {"fields": base}
 
 
@@ -405,6 +413,8 @@ SAMPLE = {
                       "rank": "", "rank_text": "", "reason": ""},
     "achievement": {"name": "Aman Verma", "branch": "ECE", "competition": "Debate", "date": "08 December 2026",
                     "rank": "1", "rank_text": "First Position", "reason": ""},
+    "finalist": {"name": "Kavya Singh", "branch": "CSE", "competition": "Debate", "date": "08 December 2026",
+                 "rank": "", "rank_text": "", "reason": ""},
     "appreciation": {"name": "Neha Patel", "branch": "IT", "competition": "Debate", "date": "08 December 2026",
                      "rank": "", "rank_text": "", "reason": ""},
 }

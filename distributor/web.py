@@ -109,6 +109,8 @@ def register(app):
              "Date": "08 December 2026", "Level": "Participation", "Rank": "", "Reason": ""},
             {"Name": "Aman Verma", "Email": "aman@example.com", "Competition": "Debate",
              "Date": "08 December 2026", "Level": "Achievement", "Rank": "1", "Reason": ""},
+            {"Name": "Kavya Singh", "Email": "kavya@example.com", "Competition": "Debate",
+             "Date": "08 December 2026", "Level": "Finalist", "Rank": "", "Reason": ""},
             {"Name": "Neha Patel", "Email": "neha@example.com", "Competition": "Debate",
              "Date": "08 December 2026", "Level": "Appreciation", "Rank": "", "Reason": "anchoring the event"},
         ])

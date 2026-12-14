@@ -80,6 +80,7 @@
     <div class="fields mt-s">
       <div><label for="participation_line">Participation line</label><input id="participation_line" name="participation_line" type="text" value="{{ org.participation_line }}"></div>
       <div><label for="appreciation_line">Appreciation line <span class="hint">(when no reason is given)</span></label><input id="appreciation_line" name="appreciation_line" type="text" value="{{ org.appreciation_line }}"></div>
+      <div><label for="finalist_line">Finalist line</label><input id="finalist_line" name="finalist_line" type="text" value="{{ org.finalist_line }}"></div>
     </div>
   </section>
   <div class="row end"><button class="btn primary lg" type="submit">Save changes</button></div>
@@ -100,8 +101,8 @@
       <div class="crop" data-crop hidden>
         <div class="crop-stage" data-crop-stage><canvas role="img" aria-label="Chosen picture"></canvas><div class="crop-sel" data-crop-sel hidden></div></div>
         <div class="crop-tools">
-          <button class="btn sm ghost" type="button" data-turn="-90" aria-label="Turn left">&#8630; Turn left</button>
-          <button class="btn sm ghost" type="button" data-turn="90" aria-label="Turn right">Turn right &#8631;</button>
+          <button class="btn sm ghost" type="button" data-turn="-90">Turn left</button>
+          <button class="btn sm ghost" type="button" data-turn="90">Turn right</button>
           <label class="crop-tilt">Straighten <input type="range" min="-45" max="45" step="0.5" value="0" data-tilt aria-label="{{ label }} straighten"> <output data-tilt-out>0&deg;</output></label>
         </div>
         <p class="muted small">Turn the picture until the signature is level, then drag over it to keep only that part. <button class="btn sm ghost" type="button" data-crop-reset hidden>Use whole picture</button></p>

@@ -16,10 +16,13 @@ DEFAULTS = {
     "sender_name": "The Literature Club, GGITS",
     "participation_line": "has successfully participated in the competition",
     "appreciation_line": "in appreciation of the valuable contribution to",
+    "finalist_line": "for being selected as a Finalist in the competition",
     # which design each level uses: "" = built-in design, otherwise a template id
-    "level_template": {"participation": "", "achievement": "", "appreciation": ""},
+    "level_template": {"participation": "", "achievement": "", "finalist": "", "appreciation": ""},
     "subject_participation": "Certificate of Participation - {competition} | The Literature Club, GGITS",
     "subject_achievement": "Congratulations! Certificate of Achievement - {competition} | The Literature Club, GGITS",
+    "subject_finalist": "Congratulations, Finalist! Certificate of Achievement - {competition} | "
+                        "The Literature Club, GGITS",
     "subject_appreciation": "Certificate of Appreciation - {competition} | The Literature Club, GGITS",
     "body_participation": ("Dear {name},\n\nThank you for participating in \"{competition}\" organised by "
                            "The Literature Club, Gyan Ganga Institute of Technology and Sciences (GGITS), "
@@ -28,6 +31,9 @@ DEFAULTS = {
     "body_achievement": ("Dear {name},\n\nCongratulations on achieving {rank} in \"{competition}\" organised by "
                          "The Literature Club, Gyan Ganga Institute of Technology and Sciences (GGITS), Jabalpur!"
                          "\n\nPlease find your Certificate of Achievement attached to this email.\n\n" + SIGNOFF),
+    "body_finalist": ("Dear {name},\n\nCongratulations on being selected as a Finalist in \"{competition}\" "
+                      "organised by The Literature Club, Gyan Ganga Institute of Technology and Sciences (GGITS), "
+                      "Jabalpur!\n\nPlease find your Certificate of Achievement attached to this email.\n\n" + SIGNOFF),
     "body_appreciation": ("Dear {name},\n\nThank you for your valuable contribution to \"{competition}\" organised "
                           "by The Literature Club, Gyan Ganga Institute of Technology and Sciences (GGITS), "
                           "Jabalpur.\n\nPlease find your Certificate of Appreciation attached to this email.\n\n"

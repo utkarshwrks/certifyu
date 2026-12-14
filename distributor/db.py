@@ -17,10 +17,12 @@ PG = bool(DATABASE_URL)
 _local = threading.local()
 _write_lock = threading.RLock()
 
-LEVELS = ("participation", "achievement", "appreciation")
-LEVEL_LABEL = {"participation": "Participation", "achievement": "Achievement", "appreciation": "Appreciation"}
+LEVELS = ("participation", "achievement", "finalist", "appreciation")
+LEVEL_LABEL = {"participation": "Participation", "achievement": "Achievement", "finalist": "Finalist",
+               "appreciation": "Appreciation"}
 # the key "type" stays compatible with the old command-line sent_log.csv
-KEY_TYPE = {"participation": "participation", "achievement": "achiever", "appreciation": "appreciation"}
+KEY_TYPE = {"participation": "participation", "achievement": "achiever", "finalist": "finalist",
+            "appreciation": "appreciation"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);

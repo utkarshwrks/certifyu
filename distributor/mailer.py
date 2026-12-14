@@ -42,7 +42,7 @@ def build_message(cfg, org, row, pdf_path, subject_prefix=""):
         "line-height:1.55;color:#222\">" + html.escape(text).replace("\n", "<br>") + "</body></html>",
         subtype="html")
     with open(pdf_path, "rb") as f:
-        label = db.LEVEL_LABEL[level]
+        label = "Achievement (Finalist)" if level == "finalist" else db.LEVEL_LABEL[level]
         fname = re.sub(r"[^A-Za-z0-9._ -]", "", f"Certificate of {label} - {vals['name']}")[:120] + ".pdf"
         msg.add_attachment(f.read(), maintype="application", subtype="pdf", filename=fname)
     return msg
